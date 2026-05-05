@@ -1,0 +1,826 @@
+
+#@title ⚖️ TEMPLATE { run: "auto", display-mode: "form" }
+
+#@title 🕒 TRACKER COMPACTO VP04 { display-mode: "form" }
+from IPython.display import display, HTML
+
+crono_final_html = """
+<div id="crono-wrapper" style="
+    position: sticky; 
+    top: 10px; 
+    float: right; 
+    z-index: 9999;
+    background: #1a1a1a; 
+    padding: 12px 15px; 
+    border-radius: 10px; 
+    font-family: 'Segoe UI', sans-serif; 
+    color: white; 
+    width: 200px; 
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    border: 1px solid #333;
+    margin: 5px;">
+    
+    <div style="margin-bottom: 8px; border-bottom: 1px solid #444; padding-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
+        <span style="color: #888; font-size: 10px; font-weight: bold;">HORA ACTUAL</span>
+        <div id="reloj-f" style="font-size: 13px; color: #00d4ff; font-family: monospace;">00:00:00</div>
+    </div>
+
+    <div style="text-align: center;">
+        <div id="display-f" style="font-size: 28px; margin: 5px 0; font-family: monospace; font-weight: bold; letter-spacing: -1px;">00:00:00.0</div>
+        
+        <div style="display: flex; gap: 6px; justify-content: center; margin-top: 8px;">
+            <button id="start-f" style="background: #28a745; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 14px;">▶</button>
+            <button id="pause-f" style="background: #ffc107; color: black; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 14px;">⏸</button>
+            <button id="reset-f" style="background: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 14px;">🔄</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    let startTime;
+    let elapsedTime = 0;
+    let timerInterval;
+    let running = false;
+
+    function updateReloj() {
+        const ahora = new Date();
+        const hrs = String(ahora.getHours()).padStart(2, '0');
+        const min = String(ahora.getMinutes()).padStart(2, '0');
+        const seg = String(ahora.getSeconds()).padStart(2, '0');
+        document.getElementById('reloj-f').innerText = `${hrs}:${min}:${seg}`;
+    }
+    setInterval(updateReloj, 1000);
+    updateReloj();
+
+    function timeToString(time) {
+        let hh = Math.floor(time / 3600000);
+        let mm = Math.floor((time % 3600000) / 60000);
+        let ss = Math.floor((time % 60000) / 1000);
+        let ms = Math.floor((time % 1000) / 100);
+        return `${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")}:${String(ss).padStart(2,"0")}.${ms}`;
+    }
+
+    document.getElementById('start-f').onclick = function() {
+        if (!running) {
+            running = true;
+            startTime = Date.now() - elapsedTime;
+            timerInterval = setInterval(() => {
+                elapsedTime = Date.now() - startTime;
+                document.getElementById("display-f").innerText = timeToString(elapsedTime);
+            }, 100);
+        }
+    };
+
+    document.getElementById('pause-f').onclick = function() {
+        running = false;
+        clearInterval(timerInterval);
+    };
+
+    document.getElementById('reset-f').onclick = function() {
+        running = false;
+        clearInterval(timerInterval);
+        elapsedTime = 0;
+        document.getElementById("display-f").innerText = "00:00:00.0";
+    };
+})();
+</script>
+"""
+
+display(HTML(crono_final_html))
+
+#@title ⚖️ TEMPLATE { run: "auto", display-mode: "form" }
+
+from IPython.display import display, HTML
+
+# ==========================================
+# 1. DATOS DE UNIDADES (CATÁLOGO INICIAL)
+# ==========================================
+
+unidades_SDE = {"CROWD 5 HRS": [25, 28], # <--- Agregué la coma aquí
+    "CROWD 5 HRS EXTENDIDA": [25, 28],
+    "CROWD 3 HRS": [25, 28],
+    "MOTO 3 HRS": [25, 28]
+}
+unidades_SD = {"MOTO 3 HRS": [25, 25], "MOTO NEWBIE": [20, 22], "CROWD 5 HRS / SMALL VAN": [35, 37]
+}
+unidades_C1 = {
+    "RENTAL ELEC LARGE VAN": [120, 120], "RENTAL ELEC SMALL VAN": [120, 120],
+    "RENTAL LARGE VAN": [120, 120], "RENTAL SMALL VAN": [120, 120],
+    "LARGE VAN VAR(MLP)": [100, 100], "SMALL VAN VAR(MLP)":[80, 80],
+    "CAR MLP": [50, 50], "MOTO 3 HRS": [28, 28], "CROWD NEWBIE 3 hrs": [30, 30],
+    "CROWD EXTRA 8 HRS": [80, 85], "CROWD 5 HRS": [60, 60]
+}
+unidades_C2 = {
+    "RENTAL ELEC LARGE VAN": [120, 120], "RENTAL ELEC SMALL VAN": [120, 120],
+    "RENTAL LARGE VAN": [120, 120], "RENTAL SMALL VAN": [120, 120],
+    "LARGE VAN HÍBRIDA": [100, 100], "LARGE VAN VAR(MLP)": [100, 100],
+    "SMALL VAN VAR(MLP)":[80, 80], "CAR MLP": [50, 50], "MOTO 3 HRS": [28, 28],
+    "CROWD NEWBIE 3 hrs": [30, 30], "CROWD EXTRA 8 HRS": [80, 85], "CROWD 5 HRS": [60, 60]
+}
+
+
+def gen_master_rows(data_dict, table_id):
+    rows = ""
+    items = list(data_dict.items())
+    for i in range(15):
+        name, spr = (items[i][0], items[i][1]) if i < len(items) else ("NUEVA UNIDAD", [0, 0])
+        style = "color: #555; background: #ebebeb;" if i < len(items) else "color: #C0C0C0; background: #fcfcfc;"
+        rows += f'''
+        <tr data-table="{table_id}" class="master-row">
+            <td contenteditable="true" class="edit-name" oninput="recalc()" style="{style} font-weight: bold; text-align: left; padding-left: 10px;">{name}</td>
+            <td contenteditable="true" class="edit-spr-min" oninput="recalc()" style="{style} font-weight: bold; text-align: center;">{spr[0]}</td>
+            <td contenteditable="true" class="edit-spr-max" oninput="recalc()" style="{style} font-weight: bold; text-align: center;">{spr[1]}</td>
+            <td contenteditable="true" class="edit-orh" style="{style} font-weight: normal; text-align: center;">480</td>
+            <td contenteditable="true" class="f-stock" style="{style} font-weight: bold; text-align: center;" oninput="recalc()">0</td>
+            <td class="f-left" style="{style} font-weight: bold; text-align: center;">0</td>
+        </tr>'''
+    return rows
+
+def gen_poligonos():
+    polys = ""
+    btn_s = "cursor:pointer; border:none; background:rgba(0,0,0,0.05); color:#696969; font-weight:bold; width:18px; height:18px; border-radius:3px; margin:0 2px; line-height:1;"
+    fila_inner = f'''
+    <tr class="calc-row">
+        <td class="u-manual-cell" style="background: #e3defa; text-align: center; white-space: nowrap;">
+            <button style="{btn_s}" onclick="stepVal(this, -1, 'u')">-</button>
+            <span contenteditable="true" class="u-manual" oninput="manualEdit(this)" style="color: #000000; font-weight: bold;">0</span>
+            <button style="{btn_s}" onclick="stepVal(this, 1, 'u')">+</button>
+        </td>
+        <td class="spr-real-cell" style="background: #def3ed; text-align: center; white-space: nowrap;">
+            <button style="{btn_s}" onclick="stepVal(this, -1, 's')">-</button>
+            <span contenteditable="true" class="spr-real-val" oninput="manualEdit(this)" style="color: #000000; font-weight: bold;">0</span>
+            <button style="{btn_s}" onclick="stepVal(this, 1, 's')">+</button>
+        </td>
+        <td><select class="s-type" onchange="resetRow(this)"><option>SELECCIONAR...</option></select></td>
+        <td style="text-align: center;"><input type="checkbox" class="ok-check" onclick="toggleRowPlan(this)"></td>
+    </tr>'''
+    for i in range(1, 11):
+        polys += f'''
+        <div class="poligono-bloque" style="margin-bottom: 15px;">
+            <table class="meli-table tabla-planes">
+                <thead>
+                    <tr><th class="header-poly">PLAN {i}</th><th class="header-poly">VOL. TOTAL</th><th class="header-poly"style="width: 80px;"># ASIGNADAS</th><th class="header-poly"style="width: 50px;">SPR REAL</th><th class="header-poly">TIPO DE UNIDAD</th><th class="header-poly" style="width:35px;">OK</th></tr>
+                </thead>
+                <tbody>
+                    <tr class="calc-row">
+                        <td rowspan="5" contenteditable="true" class="v-total" style="width:100px; font-weight:bold; color: #000; background: #D3D3D3; border: 1px solid #808080; text-align: center;">PLAN {i}</td>
+                        <td rowspan="5" contenteditable="true" class="v-total-val" oninput="recalc()" style="width:70px; color: #20B2AA; font-weight: bold; font-size: 16px; border: 1px solid #808080; text-align: center;">0</td>
+                        <td class="u-manual-cell" style="background: #e3defa; text-align: center; white-space: nowrap;">
+                            <button style="{btn_s}" onclick="stepVal(this, -1, 'u')">-</button>
+                            <span contenteditable="true" class="u-manual" oninput="manualEdit(this)">0</span>
+                            <button style="{btn_s}" onclick="stepVal(this, 1, 'u')">+</button>
+                        </td>
+                        <td class="spr-real-cell" style="background: #def3ed; text-align: center; white-space: nowrap;">
+                            <button style="{btn_s}" onclick="stepVal(this, -1, 's')">-</button>
+                            <span contenteditable="true" class="spr-real-val" oninput="manualEdit(this)" style="font-weight: bold;">0</span>
+                            <button style="{btn_s}" onclick="stepVal(this, 1, 's')">+</button>
+                        </td>
+                        <td><select class="s-type" onchange="resetRow(this)"><option>SELECCIONAR...</option></select></td>
+                        <td style="text-align: center;"><input type="checkbox" class="ok-check" onclick="toggleRowPlan(this)"></td>
+                    </tr>
+                    {fila_inner}{fila_inner}{fila_inner}{fila_inner}
+                    <tr><td colspan="2" style="text-align:center; font-weight:bold; background:#f8f9fa; border: 1px solid #808080;">ESTADO:</td><td class="v-calculado-total" style="font-weight: bold; font-size: 16px; color: #d32f2f; border: 1px solid #808080; text-align: center;">0</td><td class="p-diff" colspan="3" style="font-size: 11px; font-weight: bold; border: 1px solid #808080; text-align: center;">VACÍO</td></tr>
+                </tbody>
+            </table>
+        </div>'''
+    return polys
+
+# ==========================================
+# 3. DISEÑO VISUAL (CON VOLUMEN Y TEXTURA)
+# ==========================================
+layout = f"""
+<style>
+
+/* 1. AGREGA ESTO DENTRO DE <style> PARA EL RESALTADO ROSA */
+    #calc_container:focus {{
+        outline: 4px solid #FF00FF !important;
+        box-shadow: 0 0 25px rgba(255, 0, 255, 0.7) !important;
+    }}
+
+/* 2. MEJORA EL BOTÓN CON VOLUMEN 3D */
+    .btn-calc {{
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        background: linear-gradient(180deg, #ffffff 0%, #f0f4f8 100%);
+        /* Sombra para elevarlo y brillo interno */
+        box-shadow: 2px 2px 5px rgba(0,0,0,0.2), inset 1px 1px 1px white !important;
+        transition: 0.1s;
+        cursor: pointer;
+        font-weight: bold;
+        padding: 10px;
+    }}
+
+
+/* Efecto de hundirse mecánicamente */
+    .btn-calc:active {{
+        transform: translateY(2px);
+        box-shadow: inset 2px 2px 5px rgba(0,0,0,0.3) !important;}}
+
+    .btn-calc:active {{ transform: translateY(2px); box-shadow: none; }}
+
+   /* 3. VOLUMEN PARA TABLAS Y CONVERTIDOR (Blanco moderno) */
+    .master-container, .conv-container {{
+        box-shadow: 0 6px 12px rgba(0,0,0,0.15) !important;
+        border: 1px solid #d1d1d1 !important;
+        background: #ffffff !important;
+        border-radius: 12px !important;
+        overflow: hidden !important; /* <--- ESTO ES LO QUE FALTA */
+    }}
+
+
+    /* 4. REGLA ESPECÍFICA DE 3D PARA TU CALCULADORA AQUA */
+    #calc_container {{
+        /* Sombra doble (clara y oscura) para dar profundidad física */
+        box-shadow: 8px 8px 16px #acacac, -8px -8px 16px #ffffff !important;
+        /* Perspectiva para que no se vea plana en la pantalla */
+        transform: perspective(1000px) rotateX(2deg);
+        transition: all 0.3s ease;}}
+
+    .meli-table {{
+        border-collapse: separate !important;
+        border-spacing: 0;
+        width: 100%;
+        font-family: sans-serif;
+        font-size: 11px;
+        margin-bottom: 20px;
+        table-layout: auto !important;
+        border-radius: 11px !important;;
+        overflow: hidden !important;;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+        border: 2px solid #ccc !important;
+    }}
+
+/* BUSCA ESTA PARTE EN TU CÓDIGO */
+    .u-manual-cell {{
+        width: 100px !important;
+        min-width: 100px !important;
+        padding: 5px !important;
+    }}
+
+
+/* ESTO DARÁ MÁS ESPACIO A LAS COLUMNAS DE BOTONES */
+    .spr-real-cell {{
+        width: 40px !important;
+        min-width: 40px !important; /* Aumenta este número si quieres que sea aún más ancha */
+        padding: 5px !important;
+    }}
+
+    /* Reducimos un poco el margen interno del SPR para que quepa bien */
+    .spr-real-cell .spr-real-val {{
+        margin: 0 4px !important;
+    }}
+
+/* 1. AGRANDA EL CUADRITO DEL CHECK */
+    .ok-check {{
+        width: 20px !important;
+        height: 20px !important;
+        cursor: pointer !important;
+        margin: 0 !important;
+        vertical-align: middle;
+}}
+
+/* 2. DALE MÁS ESPACIO A LA COLUMNA DEL OK */
+    .header-poly[style*="width:35px;"] {{
+        width: 60px !important;
+    }}
+
+    /* ESPACIO EXTRA ALREDEDOR DEL NÚMERO */
+    .u-manual, .spr-real-val {{
+        margin: 0 10px !important; /* Separa el número de los botones + y - */
+        display: inline-block;
+        min-width: 20px;
+        text-align: center;
+    }}
+
+
+    /* ENCABEZADOS CON GRADIENTE PARA DAR TEXTURA */
+    .header-flota {{
+        background: linear-gradient(180deg, #333333 0%, #000000 100%) !important;
+        color: #ffffff;
+        padding: 8px;
+        text-align: center;
+        border: 0.5px solid #444 !important;
+        text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+    }}
+
+    .header-poly {{
+        background: linear-gradient(180deg, #888888 0%, #696969 100%) !important;
+        color: #ffffff;
+        padding: 8px;
+        border: 0.5px solid #777 !important;
+        text-align: center;
+        text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+    }}
+
+    /* CELDAS DE LAS TABLAS */
+    .tabla-flota td {{ border: 0.5px solid #ccc !important; padding: 5px; }}
+    .tabla-planes td {{ border: 0.5px solid #ccc !important; padding: 7px 3px; min-width: 25px; }}
+
+    .main-header-flota {{
+        background: linear-gradient(90deg, #000000, #444444);
+        color: white;
+        padding: 10px;
+        border-radius: 8px;
+        font-weight: bold;
+        margin-bottom: 10px;
+        font-size: 15px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }}
+
+    .section-divider {{
+        background: #696969;
+        color: white;
+        padding: 10px;
+        border-radius: 8px;
+        font-weight: bold;
+        margin-bottom: 15px;
+        text-align: center;
+        letter-spacing: 2px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }}
+/* PESTAÑAS CON DISEÑO 3D MODERNO */
+        .tab-btn {{ padding: 8px 15px; cursor: pointer; border: none; background: #e0e0e0; border-radius: 8px 8px 0 0; font-weight: bold; margin-right: 2px; transition: 0.3s; }}
+
+    /* EFECTO CUANDO LA PESTAÑA ESTÁ SELECCIONADA (HUNDIDO) */
+.tab-btn.active {{
+    background: #000000 !important;
+    color: white !important;
+    top: 2px; /* Se desplaza hacia abajo */
+    /* Sombra invertida para dar sensación de profundidad */
+    box-shadow:
+        inset 2px 2px 6px rgba(0,0,0,0.5),
+        0 0 0 transparent !important;}}
+
+/* EFECTO AL PASAR EL MOUSE (SE ELEVA) */
+.tab-btn:hover:not(.active) {{
+    top: -2px;
+    background: linear-gradient(180deg, #ffffff 0%, #e0e0e0 100%);
+    box-shadow: 0 6px 8px rgba(0,0,0,0.15) !important;}}
+
+    .master-container {{ padding: 15px; border-radius: 12px !important; }}
+
+    .conv-container {{
+        background: linear-gradient(145deg, #e2dcf5, #d1c9f0) !important;
+        border-radius: 15px;
+        padding: 15px;
+        margin-bottom: 20px;
+        text-align: center;
+        border: 2px solid #d1d1d1 !important;
+    }}
+
+    .conv-input {{
+        border: 1px solid #b8afde !important;
+        box-shadow: inset 2px 2px 5px rgba(0,0,0,0.1);
+    }}
+
+    /* BOTONES CALCULADORA CON VOLUMEN */
+    .btn-calc {{
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        background: linear-gradient(180deg, #ffffff 0%, #f0f4f8 100%);
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        transition: 0.1s;
+    }}
+    .btn-calc:active {{ transform: translateY(2px); box-shadow: none; }}
+
+    .edit-name {{
+        white-space: nowrap !important;
+        min-width: 140px !important;
+        padding-right: 15px !important;
+    }}
+
+    /* ELIMINAR BORDES DOBLES EXTRAÑOS */
+    table {{ border-spacing: 0; }}
+
+/* DISEÑO 3D PARA BOTONES DE FILTRO (ACTIVAS / TODAS) */
+.btn-filter {{
+    padding: 6px 12px !important;
+    border-radius: 6px !important;
+    font-weight: bold !important;
+    cursor: pointer !important;
+    transition: all 0.2s ease !important;
+    position: relative;
+    top: 0;
+    /* Efecto de borde fino y sombra para volumen */
+    border: 1px solid rgba(0,0,0,0.2) !important;
+    box-shadow:
+        inset 1px 1px 1px rgba(255, 255, 255, 0.4),
+        0 3px 5px rgba(0, 0, 0, 0.2) !important;
+    text-shadow: 1px 1px 1px rgba(0,0,0,0.1);
+}}
+
+/* Efecto al pasar el mouse */
+.btn-filter:hover {{
+    top: -1px;
+    filter: brightness(1.1);
+    box-shadow: 0 5px 8px rgba(0, 0, 0, 0.25) !important;
+}}
+
+/* Efecto de pulsado (Hundido) */
+.btn-filter:active {{
+    top: 2px;
+    box-shadow: inset 2px 2px 4px rgba(0,0,0,0.3) !important;
+}}
+
+  /* Brillo de advertencia cuando el SPR está al límite */
+.spr-at-limit {{
+    color: #ff4500 !important;
+    text-shadow: 0 0 5px rgba(255, 69, 0, 0.5);
+    font-weight: 900 !important;
+}}
+
+</style>
+
+<div style="display: flex; gap: 20px; align-items: flex-start; padding: 10px; background: #f5f7f9;">
+    <div style="flex: 0.8;">
+        <div class="section-divider">📋 PLANES GENERADOS</div>
+        <div id="polys-2" class="poly-tab-content">{gen_poligonos()}</div>
+        <div id="polys-3" class="poly-tab-content" style="display:none;">{gen_poligonos()}</div>
+        <div id="polys-1" class="poly-tab-content" style="display:none;">{gen_poligonos()}</div>
+        <div id="polys-4" class="poly-tab-content" style="display:none;">{gen_poligonos()}</div>
+    </div>
+
+    <div class="sticky-right-panel" style="position: sticky; top: 10px; width: 450px;">
+        <div class="main-header-flota">🚚 🚚 DISPONIBILIDAD DE FLOTA 🚚 🚚</div>
+        <div style="display: flex; justify-content: space-between; align-items: flex-end;">
+            <div>
+                <button class="tab-btn active" onclick="showTab(2, this)">C1</button>
+                <button class="tab-btn" onclick="showTab(3, this)">C2</button>
+                <button class="tab-btn" onclick="showTab(1, this)">SD</button>
+                <button class="tab-btn" onclick="showTab(4, this)">SDE</button>
+              </div>
+            <div style="margin-bottom: 5px;">
+                <button class="btn-filter" onclick="filterFlota(true)" style="background:#C0C0C0; border:1px solid #696969; padding: 4px 8px; border-radius: 4px; cursor: pointer;">ACTIVAS</button>
+                <button class="btn-filter" onclick="filterFlota(false)" style="background:#20B2AA; border:1px solid #696969; padding: 4px 8px; border-radius: 4px; cursor: pointer; color: white;">TODAS</button>
+            </div>
+        </div>
+        <div class="master-container">
+            <div id="tab-flota-2" class="tab-content">
+                <table class="meli-table tabla-flota">
+                    <thead>
+                        <tr><th class="header-flota" rowspan="2">UNIDADES (C1)</th><th class="header-flota" colspan="2">SPR</th><th class="header-flota" rowspan="2">ORH</th><th class="header-flota" rowspan="2">SCHED</th><th class="header-flota" rowspan="2">ME QUEDAN</th></tr>
+                        <tr><th class="header-flota">min</th><th class="header-flota">max</th></tr>
+                    </thead>
+                    <tbody id="body-2">{gen_master_rows(unidades_C1, 2)}</tbody>
+                </table>
+            </div>
+            <div id="tab-flota-3" class="tab-content" style="display:none;">
+                <table class="meli-table tabla-flota">
+                    <thead>
+                        <tr><th class="header-flota" rowspan="2">UNIDADES (C2)</th><th class="header-flota" colspan="2">SPR</th><th class="header-flota" rowspan="2">ORH</th><th class="header-flota" rowspan="2">SCHED</th><th class="header-flota" rowspan="2">ME QUEDAN</th></tr>
+                        <tr><th class="header-flota">min</th><th class="header-flota">max</th></tr>
+                    </thead>
+                    <tbody id="body-3">{gen_master_rows(unidades_C2, 3)}</tbody>
+                </table>
+            </div>
+            <div id="tab-flota-1" class="tab-content" style="display:none;">
+                <table class="meli-table tabla-flota">
+                    <thead>
+                        <tr><th class="header-flota" rowspan="2">UNIDADES (SD)</th><th class="header-flota" colspan="2">SPR</th><th class="header-flota" rowspan="2">ORH</th><th class="header-flota" rowspan="2">SCHED</th><th class="header-flota" rowspan="2">ME QUEDAN</th></tr>
+                        <tr><th class="header-flota">min</th><th class="header-flota">max</th></tr>
+                    </thead>
+                    <tbody id="body-1">{gen_master_rows(unidades_SD, 1)}</tbody>
+                </table>
+            </div>
+            <div id="tab-flota-4" class="tab-content" style="display:none;">
+                <table class="meli-table tabla-flota">
+                    <thead>
+                        <tr><th class="header-flota" rowspan="2">UNIDADES (SDE)</th><th class="header-flota" colspan="2">SPR</th><th class="header-flota" rowspan="2">ORH</th><th class="header-flota" rowspan="2">SCHED</th><th class="header-flota" rowspan="2">ME QUEDAN</th></tr>
+                        <tr><th class="header-flota">min</th><th class="header-flota">max</th></tr>
+                    </thead>
+                    <tbody id="body-4">{gen_master_rows(unidades_SDE, 4)}</tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="conv-container">
+            <div style="font-size: 10px; font-weight: bold; color: #4e3396; margin-bottom: 5px;">🕑 CONVERTIDOR DE TIEMPO</div>
+            <input type="number" class="conv-input" id="minInp" oninput="convertirMinutos()" placeholder="Min" style="width: 80px; height: 30px; border-radius: 5px; text-align: center; font-weight: bold;">
+            <span id="resConv" style="margin-left: 10px; font-size: 18px; font-weight: bold; color: #ac40de; text-shadow: 1px 1px 1px rgba(255,255,255,0.5);">0h 0m</span>
+        </div>
+
+<!-- CALCULADORA CORREGIDA CON COLOR AQUA -->
+<div id="calc_container"
+     style="background: linear-gradient(145deg, #22c5bc, #1da29b) !important;
+            border-radius: 25px !important;
+            padding: 20px !important;
+            /* Efecto 3D: Sombra profunda y brillo superior */
+            box-shadow: 8px 8px 16px #acacac, -8px -8px 16px #ffffff, inset 1px 1px 2px rgba(255,255,255,0.3) !important;
+            border: 1px solid #178f88 !important;
+            margin-top: 15px;
+            outline: none;
+            transform: perspective(1000px) rotateX(2deg); /* Ligera inclinación 3D */"
+     tabindex="0">
+
+            <div style="background: rgb(255, 250, 205); border-radius: 10px; padding: 10px; text-align: right; margin-bottom: 15px; border: 1px solid rgba(0,0,0,0.1); box-shadow: inset 2px 2px 5px rgba(0,0,0,0.1);">
+                <div id="h_calc" style="font-size:12px; color:#666; height:15px;">0</div>
+                <div id="r_calc" style="font-size: 24px; font-weight: bold; color: black;">0</div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;">
+                <button onclick="cl()" class="btn-calc" style="grid-column: span 2; background: linear-gradient(32, 178, 170); font-weight: bold; border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">AC</button>
+                <button onclick="del()" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">⌫</button>
+                <button onclick="ao('/')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">÷</button>
+
+                <button onclick="an('7')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">7</button>
+                <button onclick="an('8')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">8</button>
+                <button onclick="an('9')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">9</button>
+                <button onclick="ao('*')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">×</button>
+
+                <button onclick="an('4')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">4</button>
+                <button onclick="an('5')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">5</button>
+                <button onclick="an('6')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">6</button>
+                <button onclick="ao('-')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">-</button>
+
+                <button onclick="an('1')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">1</button>
+                <button onclick="an('2')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">2</button>
+                <button onclick="an('3')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">3</button>
+                <button onclick="ao('+')" class="btn-calc" style="background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">+</button>
+
+                <button onclick="an('0')" class="btn-calc" style="grid-column: span 2; background: linear-gradient(32, 178, 170); border: 1px solid #ccc; border-radius: 8px; padding: 10px; cursor: pointer;">0</button>
+               <button onclick="calc_eq()" class="btn-calc" style="background: #FF00FF; color:white; font-weight: bold; border: none; border-radius: 8px; padding: 10px; cursor: pointer;">=</button>
+            </div> <!-- Cierra el grid de botones -->
+        </div> <!-- Cierra calc_container -->
+    </div> <!-- Cierra la columna derecha (sticky-right-panel) -->
+</div> <!-- Cierra el flexbox principal -->
+"""
+
+
+# ==========================================
+# 4. LÓGICA DE CONTROL (JAVASCRIPT)
+# ==========================================
+script = """<script>
+    var currentTab = 2;
+    var editedRows = new Set(); // Registra si una fila ya fue editada manualmente
+
+    function showTab(n, btn) {
+    try {
+        currentTab = n;
+        var tabs = document.querySelectorAll('.tab-content');
+        var polys = document.querySelectorAll('.poly-tab-content');
+        var btns = document.querySelectorAll('.tab-btn');
+
+        for (var i = 0; i < tabs.length; i++) { tabs[i].style.display = 'none'; }
+        for (var j = 0; j < polys.length; j++) { polys[j].style.display = 'none'; }
+        for (var k = 0; k < btns.length; k++) { btns[k].classList.remove('active'); }
+
+        document.getElementById('tab-flota-' + n).style.display = 'block';
+        document.getElementById('polys-' + n).style.display = 'block';
+        btn.classList.add('active');
+        recalc();
+    } catch (e) {
+        console.log("Error en pestañas: ", e);
+    }
+}
+
+    function filterFlota(hide) {
+        document.querySelectorAll('#body-' + currentTab + ' tr').forEach(row => {
+            let stock = parseInt(row.querySelector('.f-stock').innerText) || 0;
+            row.style.display = (hide && stock === 0) ? 'none' : '';
+        });
+    }
+
+    function resetRow(selectEl) {
+        let row = selectEl.closest('tr');
+        row.querySelector('.u-manual').innerText = "0";
+        row.querySelector('.spr-real-val').innerText = "0";
+        editedRows.delete(row); // Al resetear el tipo, permitimos que tome el SPR base una vez
+        recalc();
+    }
+
+    function manualEdit(el) {
+        editedRows.add(el.closest('tr'));
+        recalc();
+    }
+
+  function stepVal(btn, delta, type) {
+    var row = btn.closest('tr');
+    var select = row.querySelector('.s-type');
+    var typeSelected = select ? select.value : "";
+    var span = (type === 'u') ? row.querySelector('.u-manual') : row.querySelector('.spr-real-val');
+    var val = parseInt(span.innerText) || 0;
+
+    // Lógica de tope para el SPR (type === 's')
+    if (type === 's' && delta > 0 && typeSelected !== "SELECCIONAR...") {
+        var fleetRows = document.querySelectorAll('#body-' + currentTab + ' tr');
+        var sprMaxPermitido = 999; // Valor por defecto alto
+
+        for (var i = 0; i < fleetRows.length; i++) {
+            if (fleetRows[i].querySelector('.edit-name').innerText.trim() === typeSelected) {
+                sprMaxPermitido = parseFloat(fleetRows[i].querySelector('.edit-spr-max').innerText) || 0;
+                break;
+            }
+        }
+
+        if (val + delta > sprMaxPermitido) {
+            // Alerta pequeña y bloqueo
+            alert("⚠️ LÍMITE ALCANZADO: El SPR máximo para " + typeSelected + " es " + sprMaxPermitido);
+            return; // Detiene la ejecución para no aumentar más
+        }
+    }
+
+    // Lógica para Unidades (type === 'u') - Manteniendo tu validación de disponibilidad
+    if (type === 'u' && delta > 0 && typeSelected !== "SELECCIONAR...") {
+        var fleetRows = document.querySelectorAll('#body-' + currentTab + ' tr');
+        var fleetRow = null;
+        for (var i = 0; i < fleetRows.length; i++) {
+            if (fleetRows[i].querySelector('.edit-name').innerText.trim() === typeSelected) {
+                fleetRow = fleetRows[i];
+                break;
+            }
+        }
+        if (fleetRow) {
+            var meQuedan = parseInt(fleetRow.querySelector('.f-left').innerText) || 0;
+            if (meQuedan <= 0 && currentTab !== 4) {
+                alert("🚫 BLOQUEO: No hay unidades disponibles. Solicita a SVC más unidades ");
+                return;
+            }
+        }
+    }
+
+    // Aplicar el cambio si pasó las validaciones
+    span.innerText = Math.max(0, val + delta);
+    editedRows.add(row);
+    recalc();
+}
+
+    function recalc() {
+    // 1. Obtener datos de la flota maestra
+    let fleet = {};
+    document.querySelectorAll('#body-' + currentTab + ' tr').forEach(row => {
+        let nC = row.querySelector('.edit-name'), sC = row.querySelector('.f-stock'),
+            miC = row.querySelector('.edit-spr-min'), maC = row.querySelector('.edit-spr-max'),
+            orC = row.querySelector('.edit-orh'), lC = row.querySelector('.f-left');
+        let name = nC.innerText.trim(), stock = parseInt(sC.innerText) || 0;
+        if (name !== "" && name !== "NUEVA UNIDAD") {
+            if (stock > 0) {
+                nC.style.background = "#ffffff"; nC.style.color = "black";
+                sC.style.background = "#e3defa"; sC.style.color = "black";
+                [miC, maC, orC, lC].forEach(c => {
+                    c.style.background = "#def4ed";
+                    c.style.color = "#008080";
+                });
+                orC.style.background = "#f5f5f5";
+                orC.style.color = "black";
+            } else {
+                [nC, sC, miC, maC, orC, lC].forEach(c => { c.style.background = "#ebebeb"; c.style.color = "#969696"; });
+            }
+            fleet[name] = { min: parseFloat(miC.innerText)||0, max: parseFloat(maC.innerText)||0, stock: stock, used: 0 };
+        }
+    });
+
+    // 2. Procesar cada plan (polígono)
+    document.querySelectorAll('#polys-' + currentTab + ' .poligono-bloque').forEach(bl => {
+        let volTotal = parseFloat(bl.querySelector('.v-total-val').innerText) || 0;
+        let volAsignadoAcumulado = 0;
+
+        bl.querySelectorAll('.calc-row').forEach(row => {
+            let type = row.querySelector('.s-type').value;
+            let spanU = row.querySelector('.u-manual'), spanS = row.querySelector('.spr-real-val');
+
+            if (type !== "SELECCIONAR..." && fleet[type]) {
+                let f = fleet[type];
+                let uVal = parseInt(spanU.innerText) || 0;
+                let sVal = parseInt(spanS.innerText) || 0;
+
+                if (!editedRows.has(row)) {
+                    sVal = f.max;
+                    uVal = 0;
+                    spanU.innerText = uVal;
+                    spanS.innerText = sVal;
+                }
+
+                f.used += uVal;
+                volAsignadoAcumulado += (uVal * sVal);
+                spanS.style.color = (sVal < f.min || sVal > f.max) ? "red" : "#008080";
+            } else {
+                spanU.innerText = "0"; spanS.innerText = "0";
+            }
+        });
+
+        // 3. Actualizar resumen de volumen del plan (TU LÓGICA DE PRECISIÓN)
+        let celdaTotalCalculado = bl.querySelector('.v-calculado-total');
+        let totalRedondeado = Math.round(volAsignadoAcumulado);
+        celdaTotalCalculado.innerText = totalRedondeado;
+
+        if (volTotal > 0 && totalRedondeado === volTotal) {
+            celdaTotalCalculado.style.color = "#20B2AA";
+        } else {
+            celdaTotalCalculado.style.color = "#d32f2f";
+        }
+
+        let diffC = bl.querySelector('.p-diff');
+        if (volTotal > 0 && totalRedondeado >= volTotal) {
+            diffC.innerText = totalRedondeado === volTotal ? "ZONA CUBIERTA OK" : "EXCESO: " + (totalRedondeado - volTotal);
+            diffC.style.background = totalRedondeado === volTotal ? "#ceedd6" : "#ffe4b5";
+        } else {
+            diffC.innerText = volTotal === 0 ? "VACÍO" : "FALTAN: " + Math.round(volTotal - totalRedondeado);
+            diffC.style.background = volTotal === 0 ? "transparent" : "#f7cdd1";
+        }
+    });
+
+    // 4. Actualizar columna "Me quedan" y DETECTAR NEGATIVOS
+    let tieneNegativosGlobal = false; 
+
+    document.querySelectorAll('#body-' + currentTab + ' tr').forEach(row => {
+        let n = row.querySelector('.edit-name').innerText.trim();
+        if(fleet[n]) {
+            let rest = fleet[n].stock - fleet[n].used;
+            let c = row.querySelector('.f-left');
+            c.innerText = rest;
+
+            if (rest < 0) {
+                tieneNegativosGlobal = true; // SE ACTIVÓ EL EXCESO
+                c.style.background = "#FFFFFF";
+                c.style.color = "#FF4500";
+                c.style.fontSize = "18px";
+            } else if (rest === 0 && fleet[n].stock > 0) {
+                c.style.background = "#f25a5a";
+                c.style.color = "white";
+                c.style.fontSize = "18px";
+            } else if (rest > 0) {
+                c.style.background = "#FFFFFF";
+                c.style.color = "#228B22";
+                c.style.fontSize = "18px";
+            } else {
+                c.style.background = "#ebebeb";
+                c.style.color = "#969696";
+                c.style.fontSize = "13px";
+            }
+        }
+    });
+
+    // CAMBIO DINÁMICO DEL TÍTULO (Corregido para no romper nada)
+    let tablaActiva = document.querySelector('#body-' + currentTab).closest('table');
+    if (tablaActiva) {
+        let encabezados = tablaActiva.querySelectorAll('th');
+        encabezados.forEach(th => {
+            let texto = th.innerText.toUpperCase();
+            if (texto.includes("ME QUEDAN") || texto.includes("ME PASÉ POR")) {
+                th.innerText = tieneNegativosGlobal ? "ME PASÉ POR" : "ME QUEDAN";
+                th.style.color = tieneNegativosGlobal ? "#ff5e00" : "white"; // Dorado si te pasas
+            }
+        });
+    }
+
+    // 5. Actualizar selects dinámicos (TU FUNCIÓN ORIGINAL)
+    document.querySelectorAll('#polys-' + currentTab + ' .s-type').forEach(s => {
+        let cur = s.value;
+        let h = '<option>SELECCIONAR...</option>';
+        Object.keys(fleet).sort().forEach(name => {
+            if ((fleet[name].stock - fleet[name].used) > 0 || name === cur) h += `<option value="${name}">${name}</option>`;
+        });
+        s.innerHTML = h; s.value = cur;
+    });
+}
+
+    // CALCULADORA
+    var cur = ""; const rD = document.getElementById('r_calc'), hD = document.getElementById('h_calc');
+    function an(n) { cur += n; rD.innerText = cur; }
+    function ao(o) { if(cur!=="") { cur += " " + o + " "; rD.innerText = cur; } }
+    function cl() { cur = ""; rD.innerText = "0"; hD.innerText = "0"; }
+    function del() { cur = cur.trim().slice(0, -1); rD.innerText = cur || "0"; }
+    function calc_eq() { try { let res = eval(cur.replace('×', '*').replace('÷', '/')); hD.innerText = cur + " ="; rD.innerText = res; cur = res.toString(); } catch { rD.innerText = "Err"; } }
+
+    function toggleRowPlan(cb) { // No hace nada, así no se atenúa la fila al marcar el OK
+    }
+    function convertirMinutos() {
+        let m = parseInt(document.getElementById('minInp').value) || 0;
+        document.getElementById('resConv').innerText = Math.floor(m / 60) + "h " + (m % 60) + "m";
+    }
+
+    // NAVEGACIÓN Y TECLADO UNIFICADO
+    document.addEventListener('keydown', (e) => {
+        const active = document.activeElement;
+
+        // Atajos Calculadora
+        if (active.id === 'calc_container' || active.closest('#calc_container')) {
+            if (e.key >= '0' && e.key <= '9') { an(e.key); e.preventDefault(); }
+            if (e.key === '.' || e.key === ',') { an('.'); e.preventDefault(); }
+            if (e.key === '+') { ao('+'); e.preventDefault(); }
+            if (e.key === '-') { ao('-'); e.preventDefault(); }
+            if (e.key === '*' || e.key.toLowerCase() === 'x') { ao('*'); e.preventDefault(); }
+            if (e.key === '/') { ao('/'); e.preventDefault(); }
+            if (e.key === 'Enter') { calc_eq(); e.preventDefault(); }
+            if (e.key === 'Backspace') { del(); e.preventDefault(); }
+            if (e.key === 'Escape') { cl(); e.preventDefault(); }
+            return;
+        }
+
+        // Navegación Flechas entre celdas editables
+        if (active && active.hasAttribute('contenteditable')) {
+            let row = active.closest('tr'), idx = active.cellIndex, next;
+            if (e.key === 'ArrowRight') next = active.nextElementSibling;
+            else if (e.key === 'ArrowLeft') next = active.previousElementSibling;
+            else if (e.key === 'ArrowDown' && row.nextElementSibling) next = row.nextElementSibling.cells[idx];
+            else if (e.key === 'ArrowUp' && row.previousElementSibling) next = row.previousElementSibling.cells[idx];
+
+            if (next && next.hasAttribute('contenteditable')) { e.preventDefault(); next.focus(); }
+        }
+    });
+
+    recalc();
+</script>"""
+
+display(HTML(layout + script))
